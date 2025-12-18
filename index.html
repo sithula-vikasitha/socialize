@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Socialize - Connect with World</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; margin: 0; padding-bottom: 50px; }
+        .header { background-color: #056162; color: white; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .container { max-width: 500px; margin: 20px auto; padding: 10px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
+        textarea { width: 100%; border: 1px solid #ddd; border-radius: 5px; padding: 10px; resize: none; box-sizing: border-box; font-size: 16px; }
+        .btn { background-color: #056162; color: white; border: none; padding: 12px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; font-size: 16px; margin-top: 10px; transition: 0.3s; }
+        .btn:hover { background-color: #044d4e; }
+        .btn-google { background-color: #ffffff; color: #757575; border: 1px solid #ddd; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-google img { width: 20px; }
+        .btn-logout { background-color: #d9534f; margin-top: 15px; }
+        .feed { background: white; padding: 15px; border-radius: 8px; margin-bottom: 15px; border: 1px solid #ddd; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .user-name { font-weight: bold; color: #075e54; font-size: 15px; display: block; margin-bottom: 5px; }
+        .post-content { font-size: 16px; color: #333; line-height: 1.5; }
+        .post-time { color: #999; font-size: 11px; margin-top: 8px; display: block; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="header">Socialize</div>
+
+<div class="container">
+    <div id="loginArea" class="card">
+        <h2>Welcome to Socialize</h2>
+        <p>Sign in to share your thoughts with friends</p>
+        <button id="googleLoginBtn" class="btn btn-google">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google Logo">
+            Sign in with Google
+        </button>
+    </div>
+
+    <div id="postArea" class="card hidden">
+        <p id="welcomeMsg" style="text-align: left; margin-bottom: 15px;"></p>
+        <textarea id="postInput" rows="3" placeholder="What's on your mind?"></textarea>
+        <button id="postBtn" class="btn">Post Now</button>
+        <button id="logoutBtn" class="btn btn-logout">Logout</button>
+    </div>
+
+    <div id="postFeed">Loading posts...</div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+  import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDIb7511W2iigHIKXthzAexIhKye9LTZgA",
+    authDomain: "socialize-32af9.firebaseapp.com",
+    projectId: "socialize-32af9",
+    storageBucket: "socialize-32af9.firebasestorage.app",
+    messagingSenderId: "32318720326",
+    appId: "1:32318720326:web:072fdb1b27abb1e6ae7d47"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+  const provider = new GoogleAuthProvider();
+
+  // Google Login
+  document.getElementById('googleLoginBtn').addEventListener('click', async () => {
+    try {
+        await signInWithPopup(auth, provider);
+    } catch (error) {
+        alert("Login failed: " + error.message);
+    }
+  });
+
+  // Logout
+  document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
+
+  // Check Auth State
+  onAuthStateChanged(auth, (user) => {
+    const loginArea = document.getElementById('loginArea');
+    const postArea = document.getElementById('postArea');
+    if (user) {
+        loginArea.classList.add('hidden');
+        postArea.classList.remove('hidden');
+        document.getElementById('welcomeMsg').innerHTML = `Logged in as: <b>${user.displayName}</b>`;
+    } else {
+        loginArea.classList.remove('hidden');
+        postArea.classList.add('hidden');
+    }
+  });
+
+  // Create Post
+  document.getElementById('postBtn').addEventListener('click', async () => {
+    const text = document.getElementById('postInput').value;
+    if (text.trim() === "") return;
+    
+    try {
+        await addDoc(collection(db, "posts"), {
+            content: text,
+            userName: auth.currentUser.displayName,
+            userEmail: auth.currentUser.email,
+            createdAt: serverTimestamp()
+        });
+        document.getElementById('postInput').value = "";
+    } catch (e) {
+        alert("Error posting: " + e.message);
+    }
+  });
+
+  // Read Posts
+  const q = query(collection(db, "posts"), orderBy("createdAt", "desc"));
+  onSnapshot(q, (snapshot) => {
+    const feed = document.getElementById('postFeed');
+    feed.innerHTML = "";
+    snapshot.forEach((doc) => {
+        const post = doc.data();
+        const postDiv = document.createElement('div');
+        postDiv.className = 'feed';
+        const time = post.createdAt ? new Date(post.createdAt.seconds * 1000).toLocaleString() : 'Just now';
+        
+        postDiv.innerHTML = `
+            <span class="user-name">${post.userName}</span>
+            <div class="post-content">${post.content}</div>
+            <span class="post-time">${time}</span>
+        `;
+        feed.appendChild(postDiv);
+    });
+    if(snapshot.empty) feed.innerHTML = "<p style='text-align:center; color:gray;'>No posts yet. Be the first!</p>";
+  });
+</script>
+
+</body>
+</html>
